@@ -1,4 +1,4 @@
-"""Gemini generation with direct OpenAI fallback."""
+"""OpenAI GPT-6 Luna generation with Gemini fallback."""
 
 import json
 import os
@@ -11,19 +11,19 @@ from openai import OpenAI, APIConnectionError, APIStatusError, APITimeoutError
 
 class LLMAdapter:
     def generate_json(self, system, parts):
-        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
         openai_key = os.getenv("OPENAI_API_KEY", "").strip()
-        if gemini_key:
+        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+        if openai_key:
             try:
-                return self.generate_gemini(system, parts, gemini_key)
-            except httpx.HTTPStatusError as exc:
-                if not openai_key or exc.response.status_code not in (429, 503):
+                return self.generate_openai(system, parts, openai_key)
+            except HTTPException as exc:
+                if not gemini_key or exc.status_code not in (429, 503):
                     raise
-        if not openai_key:
-            raise HTTPException(
-                503, "Set GEMINI_API_KEY or OPENAI_API_KEY in backend/.env."
-            )
-        return self.generate_openai(system, parts, openai_key)
+        if gemini_key:
+            return self.generate_gemini(system, parts, gemini_key)
+        raise HTTPException(
+            503, "Set OPENAI_API_KEY or GEMINI_API_KEY in backend/.env."
+        )
 
     def generate_gemini(self, system, parts, key):
         model = os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite"
@@ -71,7 +71,7 @@ class LLMAdapter:
                 http_client=httpx.Client(trust_env=False),
             ) as client:
                 response = client.responses.create(
-                    model=os.getenv("OPENAI_MODEL") or "gpt-4.1-mini",
+                    model=os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna",
                     instructions=system,
                     text={"format": {"type": "json_object"}},
                     input=[{"role": "user", "content": content}],
@@ -94,7 +94,7 @@ class LLMAdapter:
                 429: "OpenAI rate limit or quota reached.",
             }
             raise HTTPException(
-                exc.status_code if exc.status_code in messages else 502,
+                exc.status_code if exc.status_code in (*messages, 503) else 502,
                 messages.get(
                     exc.status_code,
                     "OpenAI rejected the model or request. Check model access and supported inputs.",

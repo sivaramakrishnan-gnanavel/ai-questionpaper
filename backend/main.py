@@ -23,6 +23,21 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 app = FastAPI(title="Question Paper")
 
 
+@app.get("/api/health")
+def health():
+    openai = bool(os.getenv("OPENAI_API_KEY", "").strip())
+    gemini = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    return {
+        "status": "ok",
+        "aiConfigured": openai or gemini,
+        "provider": "openai" if openai else "gemini" if gemini else None,
+        "model": (os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna")
+        if openai
+        else (os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite") if gemini else None,
+    }
+
+
+
 class Source(BaseModel):
     name: str = Field(min_length=1, max_length=180)
     mime: Literal[

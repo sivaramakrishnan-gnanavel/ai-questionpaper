@@ -983,7 +983,7 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
     scrollTo(0, 0);
   };
   $("#go").onclick = async () => {
-    if (pending) return;
+    if (pending || $("#go").disabled) return;
     const loader = $("#loader");
     $("#lsteps").innerHTML = '<li class="show cur"><i></i>Generating your question paper…</li><li class="show">You can return to your brief while this finishes.</li>';
     const back = document.createElement("button");
@@ -993,8 +993,13 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
     $("#lsteps").append(back);
     loader.classList.add("show");
     $("#go").disabled = true;
-    demoMode = $("#journal").value.trim() === SAMPLE.trim() && !refs.length;
     try {
+      demoMode = false;
+      if ($("#journal").value.trim() === SAMPLE.trim() && !refs.length) {
+        const health = await fetch("/api/health", { signal: AbortSignal.timeout(5000) });
+        if (!health.ok) throw Error("Could not check AI availability. Please retry.");
+        demoMode = !(await health.json()).aiConfigured;
+      }
       seed = 42;
       S = demoMode ? generate("A") : await composeSet("A");
       hist = [];
@@ -1003,7 +1008,9 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
       render();
       document.body.classList.add("studio");
       $("#deskarea").scrollTop = 0;
-      say("Your question paper is ready. Edit questions or download the document.");
+      say(demoMode
+        ? "Offline sample ready. Edit questions or download the document."
+        : "AI-generated paper ready. Review the questions and marks before exporting.");
       suggest();
     } catch (error) {
       document.body.classList.remove("studio");
