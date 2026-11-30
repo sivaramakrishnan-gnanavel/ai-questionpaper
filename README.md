@@ -1,12 +1,32 @@
 # AI QuestionPaper
 
-Turn a teacher’s brief or meeting notes into an editable exam, answer key, and Word document.
+Teachers often start with a department discussion, a syllabus, or handwritten questions. QuestionPaper turns those materials into an editable exam with an answer key and a marks breakdown for grading. The teacher can review and revise the draft before exporting it to Word.
 
-## Quick start (Windows, macOS, Linux)
+## Review a sample exam
 
-Install [Docker](https://docs.docker.com/get-docker/) with Compose **v2.24 or later** and Git. Start Docker Desktop on Windows or macOS. On Linux, start Docker Engine and use the Compose plugin. Use Linux containers on Windows.
+**No API key is needed for this walkthrough.** Start the app using the instructions below, then follow the same path a teacher would:
 
-Clone the repo and run these commands from a terminal. If you already cloned it, start in the directory containing `docker-compose.yml`.
+1. Load **Try sample minutes** to see an example department brief.
+2. Select **Compose paper** and review how the brief becomes questions with assigned marks.
+3. Compare the sample sets and open **Answer key** to inspect the marking scheme.
+4. Edit a question directly, then select **Download .docx** to export the paper.
+
+[Watch the walkthrough](docs/AI-QuestionPaper-Hackathon-Walkthrough.mp4) · [Read the submission](docs/AI-QuestionPaper-Hackathon.pdf) · [View the slide deck](docs/AI-QuestionPaper-Hackathon.pptx)
+
+## Build an exam from your own material
+
+| Stage | What the teacher does |
+| --- | --- |
+| Brief | Type or dictate the exam requirements. Optionally attach notes, a PDF, or an image. |
+| Compose | Request a paper using the topics, marks, difficulty, and internal choices in the brief. |
+| Review | Edit the draft inline or use chat to ask about the current paper and request changes. |
+| Export | Check the answer key, then download a Word document or use the browser’s print dialog to save a PDF. |
+
+Dictation depends on browser speech recognition and microphone permission. Typing and pasting work without microphone access.
+
+## Start the review build
+
+Use Git and Docker Compose v2.24 or later with Linux containers. Run these commands with Docker running:
 
 ```sh
 git clone https://github.com/sivaramakrishnan-gnanavel/ai-questionpaper.git
@@ -14,21 +34,11 @@ cd ai-questionpaper
 docker compose up --build
 ```
 
-**Open [http://localhost:8012](http://localhost:8012).** Leave the terminal running. The first build downloads dependencies and can take a few minutes. **The sample works without an API key or a `.env` file.**
+Open [localhost:8012](http://localhost:8012). The first build downloads dependencies. Use `docker compose logs --tail=100 questionpaper` to inspect startup and `docker compose down` to stop the stack. If port 8012 is in use, change the host-side port in `docker-compose.yml` and open that port instead.
 
-Choose **Try sample minutes**, then **Compose paper**. Compare sets, open **Answer key**, and try **Download .docx**.
+### Native development
 
-To stop, press **Ctrl+C**, then run `docker compose down` from the same directory.
-
-> For automated runners: from the repository root, run `docker compose up -d --build`. Poll `http://127.0.0.1:8012/` until it responds with HTTP 200 and the app HTML. Use `docker compose logs --tail=100 questionpaper` if startup fails and `docker compose down` at teardown. The sample needs no credentials or interactive setup.
-
-## Run without Docker
-
-Install **Python 3.11**, **Node.js 22** (includes npm), and Git. Run these commands from the repository root.
-
-### macOS, Linux, or Windows with WSL
-
-Use a shell with GNU Make. In WSL, install the prerequisites inside WSL and run the commands there.
+With Python 3.11, Node.js 22, npm, and GNU Make available, run from the repository root on macOS, Linux, or WSL:
 
 ```sh
 python3.11 -m venv .venv
@@ -37,11 +47,7 @@ npm --prefix frontend ci
 make run
 ```
 
-Open [http://localhost:8012](http://localhost:8012). Press **Ctrl+C** to stop.
-
-### Windows PowerShell
-
-Use these commands with standard Windows Python and Node.js installations.
+For Windows PowerShell without Make:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -51,37 +57,10 @@ npm.cmd --prefix frontend run build
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8012
 ```
 
-Open [http://localhost:8012](http://localhost:8012). Press **Ctrl+C** to stop.
+## Enable generation and review chat
 
-## Enable live AI (optional)
+1. Copy [`backend/.env.example`](backend/.env.example) to `backend/.env` if it does not exist.
+2. Set `OPENAI_API_KEY` in that local file. The default model is `gpt-4.1-mini`. The backend needs HTTPS access to `api.openai.com`.
+3. Restart the native server or run `docker compose up -d --force-recreate`.
 
-Create `backend/.env` from [`backend/.env.example`](backend/.env.example) only if you want live AI. Keep API keys private. If the file already exists, edit it in place.
-
-```sh
-# macOS, Linux, or WSL
-cp backend/.env.example backend/.env
-```
-
-```powershell
-# Windows PowerShell
-Copy-Item backend/.env.example backend/.env
-```
-
-Set `OPENAI_API_KEY` to generate papers and use review chat with `gpt-4.1-mini`. The built-in sample paper opens offline. The backend needs HTTPS access to `api.openai.com`. Set `HTTPS_PROXY` if your network requires a proxy.
-
-QuestionPaper extracts text from PDF and image uploads locally before calling OpenAI. Docker includes Poppler and English, Tamil, and Hindi OCR. For native runs, install Poppler and Tesseract and make their commands available on `PATH`, or paste the source text. For Tamil and Hindi OCR, install the corresponding Tesseract language packs and set `OCR_LANGUAGES=eng+tam+hin` in `backend/.env`.
-
-After editing the file, restart the native server or run `docker compose up -d --force-recreate`. Browser dictation needs microphone permission and a browser that supports speech recognition. You can also type or paste text.
-
-## Startup troubleshooting
-
-| Symptom | What to do |
-|---|---|
-| Docker cannot connect to its daemon | Start Docker, then rerun `docker compose up --build`. |
-| Port 8012 is occupied | Stop the process using it, or change the host-side port in `docker-compose.yml` and open that port. |
-| Make fails or is unavailable on Windows | Use the Docker or PowerShell instructions above. |
-| A live AI request asks for a key | Add a provider key and restart, or try the sample workflow. |
-
-## Submission materials
-
-[Pitch PDF](docs/AI-QuestionPaper-Hackathon.pdf) · [Editable deck](docs/AI-QuestionPaper-Hackathon.pptx) · [Demo video](docs/AI-QuestionPaper-Hackathon-Walkthrough.mp4)
+The FastAPI backend extracts text from PDFs and images locally and sends text to OpenAI for generation and review chat. The container includes Poppler and Tesseract. For native uploads, install both tools and add them to your `PATH`. OCR defaults to English. Set `OCR_LANGUAGES=eng+tam+hin` to include Tamil and Hindi when their language packs are installed. You can also paste source text directly.
