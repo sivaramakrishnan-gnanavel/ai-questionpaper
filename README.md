@@ -67,7 +67,7 @@ cp backend/.env.example backend/.env
 Copy-Item backend/.env.example backend/.env
 ```
 
-Set `OPENAI_API_KEY` to generate papers with GPT-6 Luna. The sample brief also uses live generation when a provider is configured. Set `GEMINI_API_KEY` for fallback on OpenAI rate limits or service unavailability. Without keys, the built-in sample uses an offline paper so judges can still review and export.
+Set `OPENAI_API_KEY` to generate papers with GPT-6 Luna. The sample brief also uses live generation when a provider is configured. The backend needs outbound HTTPS access to `api.openai.com`. If your network requires a proxy, configure `HTTPS_PROXY` for the backend process. Without keys, the built-in sample uses an offline paper so judges can still review and export.
 
 After editing the file, restart the native server or run `docker compose up -d --force-recreate`. Browser dictation needs microphone permission and a browser that supports speech recognition. You can also type or paste text.
 

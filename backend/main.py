@@ -26,14 +26,13 @@ app = FastAPI(title="Question Paper")
 @app.get("/api/health")
 def health():
     openai = bool(os.getenv("OPENAI_API_KEY", "").strip())
-    gemini = bool(os.getenv("GEMINI_API_KEY", "").strip())
     return {
         "status": "ok",
-        "aiConfigured": openai or gemini,
-        "provider": "openai" if openai else "gemini" if gemini else None,
+        "aiConfigured": openai,
+        "provider": "openai" if openai else None,
         "model": (os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna")
         if openai
-        else (os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite") if gemini else None,
+        else None,
     }
 
 
