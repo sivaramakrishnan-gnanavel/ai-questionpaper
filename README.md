@@ -84,4 +84,4 @@ After editing the file, restart the native server or run `docker compose up -d -
 
 ## Submission materials
 
-[Pitch PDF](docs/AI-QuestionPaper-Hackathon-Submission.pdf) · [Editable deck](docs/AI-QuestionPaper-Hackathon-Submission.pptx) · [Demo video](docs/AI-QuestionPaper-Hackathon-Demo.mp4)
+[Pitch PDF](docs/AI-QuestionPaper-Hackathon.pdf) · [Editable deck](docs/AI-QuestionPaper-Hackathon.pptx) · [Demo video](docs/AI-QuestionPaper-Hackathon-Walkthrough.mp4)
