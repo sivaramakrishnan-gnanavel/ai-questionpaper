@@ -67,7 +67,9 @@ cp backend/.env.example backend/.env
 Copy-Item backend/.env.example backend/.env
 ```
 
-Set `OPENAI_API_KEY` to generate papers with GPT-6 Luna. The sample brief also uses live generation when a provider is configured. The backend needs outbound HTTPS access to `api.openai.com`. If your network requires a proxy, configure `HTTPS_PROXY` for the backend process. Without keys, the built-in sample uses an offline paper so judges can still review and export.
+Set `OPENAI_API_KEY` to generate papers and use review chat with `gpt-4.1-mini`. The built-in sample paper opens offline. The backend needs HTTPS access to `api.openai.com`. Set `HTTPS_PROXY` if your network requires a proxy.
+
+QuestionPaper extracts text from PDF and image uploads locally before calling OpenAI. Docker includes Poppler and English, Tamil, and Hindi OCR. For native runs, install Poppler and Tesseract and make their commands available on `PATH`, or paste the source text. For Tamil and Hindi OCR, install the corresponding Tesseract language packs and set `OCR_LANGUAGES=eng+tam+hin` in `backend/.env`.
 
 After editing the file, restart the native server or run `docker compose up -d --force-recreate`. Browser dictation needs microphone permission and a browser that supports speech recognition. You can also type or paste text.
 

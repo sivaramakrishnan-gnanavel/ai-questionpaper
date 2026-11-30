@@ -1,10 +1,18 @@
-"""OpenAI GPT-6 Luna generation only."""
+"""OpenAI Responses API adapter."""
 
 import json
 import os
 
+import httpx
 from fastapi import HTTPException
 from openai import OpenAI, APIConnectionError, APIStatusError, APITimeoutError
+
+
+DEFAULT_OPENAI_MODEL = "gpt-4.1-mini"
+
+
+def configured_model():
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
 
 
 class LLMAdapter:
@@ -12,32 +20,17 @@ class LLMAdapter:
         key = os.getenv("OPENAI_API_KEY", "").strip()
         if not key:
             raise HTTPException(503, "Set OPENAI_API_KEY in backend/.env.")
-        content = []
-        for part in parts:
-            if "text" in part:
-                content.append({"type": "input_text", "text": part["text"]})
-            else:
-                media = part["inlineData"]
-                url = f"data:{media['mimeType']};base64,{media['data']}"
-                if media["mimeType"] == "application/pdf":
-                    content.append(
-                        {
-                            "type": "input_file",
-                            "filename": "source.pdf",
-                            "file_data": url,
-                        }
-                    )
-                else:
-                    content.append({"type": "input_image", "image_url": url})
+        content = [{"type": "input_text", "text": part["text"]} for part in parts]
+        model = configured_model()
         try:
             with OpenAI(
                 api_key=key,
                 base_url="https://api.openai.com/v1",
-                timeout=100,
+                timeout=httpx.Timeout(100.0, connect=8.0),
                 max_retries=0,
             ) as client:
                 response = client.responses.create(
-                    model=os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna",
+                    model=model,
                     instructions=system,
                     text={"format": {"type": "json_object"}},
                     input=[{"role": "user", "content": content}],
@@ -46,7 +39,16 @@ class LLMAdapter:
                     raise HTTPException(
                         502, "OpenAI returned an incomplete response. Please retry."
                     )
-                return parse_json_object(response.output_text)
+                try:
+                    return parse_json_object(response.output_text)
+                except ValueError as exc:
+                    raise HTTPException(502, "OpenAI returned no valid paper JSON. Please retry.") from exc
+        except ImportError as exc:
+            if "socksio" not in str(exc):
+                raise
+            raise HTTPException(
+                503, "The configured SOCKS proxy needs the backend dependencies reinstalled."
+            ) from exc
         except APITimeoutError as exc:
             raise HTTPException(504, "OpenAI generation timed out.") from exc
         except APIConnectionError as exc:
@@ -54,17 +56,25 @@ class LLMAdapter:
                 503, "Cannot reach api.openai.com. Check the server network or HTTPS proxy and retry."
             ) from exc
         except APIStatusError as exc:
-            messages = {
-                401: "OpenAI API key was rejected.",
-                402: "OpenAI credits are required.",
-                429: "OpenAI rate limit or quota reached.",
-            }
+            status = exc.status_code
+            if status == 401:
+                detail = "OpenAI API key was rejected. Check OPENAI_API_KEY in backend/.env."
+            elif status == 402 or exc.code in {"insufficient_quota", "billing_hard_limit_reached"}:
+                detail = "OpenAI API quota is exhausted. Check the project's billing and limits."
+            elif exc.code in {"model_not_found", "model_not_supported", "unsupported_model"} or status == 404:
+                raise HTTPException(
+                    503, f'OpenAI model "{model}" is unavailable to this project. Check OPENAI_MODEL and the API key’s project permissions.'
+                ) from exc
+            elif status == 403:
+                detail = f'OpenAI denied access to "{model}". Check the API key’s project permissions.'
+            elif status == 429:
+                detail = "OpenAI rate limit reached. Wait briefly and retry."
+            elif status in {400, 413, 422}:
+                detail = f'OpenAI could not process the text request with "{model}". Check that the model supports Responses API JSON mode, or try a shorter brief.'
+            else:
+                detail = "OpenAI is temporarily unavailable. Your brief is ready to retry."
             raise HTTPException(
-                exc.status_code if exc.status_code in (*messages, 503) else 502,
-                messages.get(
-                    exc.status_code,
-                    "OpenAI rejected the model or request. Check model access and supported inputs.",
-                ),
+                status if status in {401, 402, 403, 429, 503} else 502, detail
             ) from exc
 
 

@@ -275,8 +275,21 @@ function QuestionPaper() {
             </div>
           </div>
           <div className="dock">
-            <div className="feed" id="feed"></div>
-            <div className="sug" id="sug"></div>
+            <div className="feed" id="feed" role="log" aria-label="Paper chat"></div>
+            <div className="sug" id="sug" role="group" aria-label="Suggested messages">
+              {[
+                "Replace Q3",
+                "Make Q2 harder",
+                "Give me Set B",
+                "More from Unit 4",
+                "Show answer key",
+                "Make Q4 5 marks",
+              ].map((prompt) => (
+                <button className="chip" key={prompt} type="button">
+                  {prompt}
+                </button>
+              ))}
+            </div>
             <div className="bar">
               <button className="orb sm" id="cmic" aria-label="Speak">
                 <svg
@@ -294,10 +307,12 @@ function QuestionPaper() {
               </button>
               <input
                 id="cin"
-                placeholder="Tell me what to change…  Replace Q3, make Q2 harder, more from Unit 4"
+                placeholder="Ask about this paper or tell me what to change…"
+                aria-label="Message the paper assistant"
+                maxLength={4000}
               />
               <kbd>/</kbd>
-              <button className="send" id="send">
+              <button className="send" id="send" aria-label="Send message">
                 ↑
               </button>
             </div>

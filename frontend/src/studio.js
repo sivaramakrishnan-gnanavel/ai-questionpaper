@@ -1,4 +1,4 @@
-import { requestPaper, toStudio } from "./papers";
+import { requestPaper, requestPaperChat, toStudio } from "./papers";
 export function startStudio() {
   const $ = (s) => document.querySelector(s),
     $$ = (s) => [...document.querySelectorAll(s)];
@@ -517,7 +517,7 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
 
   let demoMode = false,
     pending = false;
-  async function composeSet(set, instruction = "") {
+  async function composeSet(set) {
     if (pending) throw Error("A paper is already being prepared.");
     pending = true;
     try {
@@ -530,29 +530,13 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
         internalChoice: $("#choice").checked,
         difficulty: $("#diff").value,
       };
-      const current =
-        instruction && S
-          ? S.secs
-              .map((s) =>
-                s.questions.map((q) => ({
-                  question: q.text,
-                  marks: q.marks,
-                  alternative: q.alt?.text,
-                })),
-              )
-              .flat()
-          : null;
       const journal = [
         $("#journal").value,
         "Create one paper for Set " +
           set +
           ". Maximum two alternatives per question. Exam settings: " +
           JSON.stringify(settings),
-        instruction,
-        current && JSON.stringify(current),
-      ]
-        .filter(Boolean)
-        .join("\n");
+      ].join("\n");
       const paper = await requestPaper(
         refs.map((r) => r.file),
         journal,
@@ -560,17 +544,6 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
       return toStudio(paper, defaults, set);
     } finally {
       pending = false;
-    }
-  }
-  async function revise(text, set = S.set) {
-    try {
-      const next = await composeSet(set, text);
-      snap();
-      S = next;
-      render();
-      say("Set " + set + " updated.");
-    } catch (error) {
-      say(error.message);
     }
   }
   /* ---------- undo ---------- */
@@ -598,13 +571,6 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
   const COL = ["#d4ff4f", "#8ab8ff", "#ff9bd0", "#ffd166", "#7ee0c3"];
   const qNum = (a, c) =>
     S.secs.slice(0, a).reduce((x, s) => x + s.questions.length, 0) + c + 1;
-  const locate = (n) => {
-    for (let a = 0; a < S.secs.length; a++) {
-      if (n <= S.secs[a].questions.length) return [a, n - 1];
-      n -= S.secs[a].questions.length;
-    }
-    return null;
-  };
   const usedTopics = () => {
     const u = new Set();
     S.secs.forEach((s) =>
@@ -665,8 +631,8 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
         (b.onclick = () => {
           const [a, c] = b.dataset.id.split(".").map(Number),
             nn = qNum(a, c);
+          if (!demoMode) return command(b.textContent + " Q" + nn);
           snap();
-          if (!demoMode) return revise(b.textContent + " Q" + nn);
           if (b.dataset.a === "swap") replaceQ(a, c);
           else restyle(a, c, b.dataset.a);
           render(nn);
@@ -803,10 +769,7 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
   function newSet(name) {
     if (name === S.set) return;
     if (!demoMode)
-      return revise(
-        "Create an equivalent alternative set with fresh questions.",
-        name,
-      );
+      return command(`Create Set ${name} with fresh questions and the same exam pattern.`);
     snap();
     const prev = S;
     seed = name.charCodeAt(0) * 7919;
@@ -825,137 +788,46 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
     d.className = "msg " + (user ? "u" : "");
     d.textContent = t;
     $("#feed").append(d);
-    setTimeout(
-      () => {
-        d.style.transition = "opacity .6s";
-        d.style.opacity = 0;
-        setTimeout(() => d.remove(), 650);
-      },
-      user ? 5000 : 9000,
-    );
+    $("#feed").scrollTop = $("#feed").scrollHeight;
+    return d;
   }
-  function suggest() {
-    $("#sug").innerHTML = "";
-    [
-      "Replace Q3",
-      "Make Q2 harder",
-      "Give me Set B",
-      "More from Unit 4",
-      "Show answer key",
-      "Make Q4 5 marks",
-    ].forEach((s) => {
-      const c = document.createElement("button");
-      c.className = "chip";
-      c.textContent = s;
-      c.onclick = () => {
-        $("#cin").value = s;
-        $("#cin").focus();
-      };
-      $("#sug").append(c);
-    });
-  }
-  function command(raw) {
-    say(raw, 1);
-    const t = raw.toLowerCase();
-    snap();
-    const num = (t.match(/(?:q|question|number)\s*(\d+)/) || [])[1],
-      loc = num && locate(+num);
-    if (
-      /set\s*([abc])\b/.test(t) ||
-      /another set|different set|new set/.test(t)
-    ) {
-      const nx = { A: "B", B: "C", C: "A" }[S.set];
-      return newSet((t.match(/set\s*([abc])\b/) || [, nx])[1].toUpperCase());
-    }
-    if (/answer key|marking scheme/.test(t)) {
-      const on = !/hide|remove|without/.test(t);
-      setKey(on);
-      return say(
-        on
-          ? "Marking scheme is now shown under every question."
-          : "Answer key hidden.",
+  let chatHistory = [];
+  async function command(raw) {
+    if (pending) return;
+    pending = true;
+    $("#send").disabled = true;
+    say(raw, true);
+    const status = say("Thinking…");
+    const messages = [...chatHistory, { role: "user", content: raw }].slice(-11);
+    const current = JSON.stringify(S);
+    try {
+      const reply = await requestPaperChat(
+        refs.map((ref) => ref.file),
+        { journal: $("#journal").value, draft: JSON.parse(current), set: S.set, messages },
       );
+      if (JSON.stringify(S) !== current)
+        throw Error("The paper changed while I was replying. Please send your request again.");
+      if (reply.paper) {
+        const next = toStudio(reply.paper.papers[0], S, reply.set || S.set);
+        next.target = reply.paper.total;
+        snap();
+        S = next;
+        demoMode = false;
+        render();
+      }
+      if (reply.show_answer_key !== null) setKey(reply.show_answer_key);
+      say(reply.message);
+      chatHistory = [...messages, { role: "assistant", content: reply.message }];
+    } catch (error) {
+      say(error.message);
+    } finally {
+      status.remove();
+      pending = false;
+      $("#send").disabled = false;
     }
-    if (/(more|focus|increase|emphasi[sz]e).*unit\s*(\d)/.test(t)) {
-      if (!demoMode) return revise(raw);
-      const u = +t.match(/unit\s*(\d)/)[1];
-      if (!S.prio.includes(u)) S.prio.push(u);
-      let c = 0;
-      S.secs.forEach((s, a) =>
-        s.questions.forEach((q, i) => {
-          if (q.unit !== u && !S.prio.includes(q.unit) && c < 2) {
-            replaceQ(a, i, u);
-            c++;
-          }
-        }),
-      );
-      render();
-      return say(
-        c
-          ? `Moved ${c} question${c > 1 ? "s" : ""} toward Unit ${u}.`
-          : `Unit ${u} already has the weight it needs.`,
-      );
-    }
-    if (!demoMode && !/undo|revert|docx|word|download|print|pdf/.test(t))
-      return revise(raw);
-    if (
-      loc &&
-      /replace|swap|change|different|another/.test(t) &&
-      !/mark/.test(t)
-    ) {
-      replaceQ(loc[0], loc[1]);
-      render(+num);
-      return say(`Q${num} replaced with a fresh question.`);
-    }
-    if (loc && /harder|difficult|tougher|challeng/.test(t)) {
-      restyle(loc[0], loc[1], "hard");
-      render(+num);
-      return say(`Q${num} is now harder.`);
-    }
-    if (loc && /easier|simpler|easy/.test(t)) {
-      restyle(loc[0], loc[1], "easy");
-      render(+num);
-      return say(`Q${num} is now easier.`);
-    }
-    const mk = t.match(/(\d+)\s*marks?/);
-    if (loc && mk) {
-      const q = S.secs[loc[0]].questions[loc[1]];
-      q.marks = +mk[1];
-      if (q.alt) q.alt.marks = +mk[1];
-      q.key = keyFor(q.topic, q.marks);
-      render(+num);
-      return say(
-        S.total === S.target
-          ? `Q${num} is now ${mk[1]} marks.`
-          : `Q${num} is now ${mk[1]} marks. The paper totals ${S.total}, target was ${S.target}.`,
-      );
-    }
-    if (/harder|difficult|tougher/.test(t)) {
-      S.secs.forEach((s, a) =>
-        s.questions.forEach((q, i) => {
-          if (q.diff !== "hard" && i % 2 === 0) restyle(a, i, "hard");
-        }),
-      );
-      render();
-      return say("Made every alternate question harder.");
-    }
-    if (/easier|simpler/.test(t)) {
-      S.secs.forEach((s, a) =>
-        s.questions.forEach((q, i) => {
-          if (i % 2 === 0) restyle(a, i, "easy");
-        }),
-      );
-      render();
-      return say("Made every alternate question easier.");
-    }
-    if (/undo|revert/.test(t)) return undo();
-    if (/docx|word|download/.test(t)) return downloadDocx();
-    if (/print|pdf/.test(t)) return print();
-    say(
-      "Try: “Replace Q3”, “Make Q2 harder”, “Make Q4 5 marks”, “More from Unit 4”, “Give me Set B” or “Show answer key”.",
-    );
   }
   $("#send").onclick = () => {
+    if (pending) return;
     const v = $("#cin").value.trim();
     if (v) {
       $("#cin").value = "";
@@ -966,6 +838,13 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
     if (e.key === "Enter") $("#send").onclick();
     if (e.key === "Escape") e.target.blur();
   };
+  $$("#sug .chip").forEach((button) => {
+    button.onclick = () => {
+      const input = $("#cin");
+      input.value = button.textContent.trim();
+      input.focus();
+    };
+  });
   voice($("#cmic"), (t) => command(t));
 
   /* ---------- flow ---------- */
@@ -994,31 +873,26 @@ Unit 5: File system implementation, Disk scheduling, Protection and security`;
     loader.classList.add("show");
     $("#go").disabled = true;
     try {
-      demoMode = false;
-      if ($("#journal").value.trim() === SAMPLE.trim() && !refs.length) {
-        const health = await fetch("/api/health", { signal: AbortSignal.timeout(5000) });
-        if (!health.ok) throw Error("Could not check AI availability. Please retry.");
-        demoMode = !(await health.json()).aiConfigured;
-      }
+      demoMode = $("#journal").value.trim() === SAMPLE.trim() && !refs.length;
       seed = 42;
       S = demoMode ? generate("A") : await composeSet("A");
       hist = [];
       $("#undo").disabled = true;
       $("#feed").innerHTML = "";
+      chatHistory = [];
       render();
       document.body.classList.add("studio");
       $("#deskarea").scrollTop = 0;
       say(demoMode
-        ? "Offline sample ready. Edit questions or download the document."
+        ? "Sample paper ready. Ask about it, request changes, or edit the questions directly."
         : "AI-generated paper ready. Review the questions and marks before exporting.");
-      suggest();
     } catch (error) {
       document.body.classList.remove("studio");
       $("#hint").textContent = error.message;
       toast(error.message);
     } finally {
       loader.classList.remove("show");
-      $("#go").disabled = false;
+      $("#go").disabled = !(allText().trim().length > 8 || refs.length);
     }
   };
   upd();

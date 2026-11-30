@@ -17,17 +17,20 @@ async function reference(file) {
   return { name: file.name, mime, content };
 }
 
-export async function requestPaper(files, journal) {
+async function request(path, files, payload) {
   const sources = await Promise.all(files.map(reference));
-  const response = await fetch("/api/papers", {
+  const response = await fetch(path, {
     signal: AbortSignal.timeout(210000),
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sources, journal }),
+    body: JSON.stringify({ ...payload, sources }),
   }).catch(error => {
     if (error.name === "TimeoutError") throw Error("Generation took too long. Please retry with fewer questions.");
     throw Error("The server connection failed. Your brief is still available.");
   });
+  if (path === "/api/papers/chat" && (response.status === 404 || response.status === 405)) {
+    throw Error("Restart QuestionPaper to load the updated chat backend.");
+  }
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw Error(
@@ -36,8 +39,16 @@ export async function requestPaper(files, journal) {
         : "Could not compose this paper. Check the sources and brief.",
     );
   }
-  const result = await response.json();
+  return response.json();
+}
+
+export async function requestPaper(files, journal) {
+  const result = await request("/api/papers", files, { journal });
   return result.papers[0];
+}
+
+export function requestPaperChat(files, payload) {
+  return request("/api/papers/chat", files, payload);
 }
 
 export function toStudio(paper, defaults, set) {

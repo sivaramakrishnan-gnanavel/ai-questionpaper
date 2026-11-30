@@ -1050,9 +1050,14 @@ body.keys .key {
   gap: 8px;
   margin-bottom: 10px;
   align-items: flex-start;
-  pointer-events: none;
+  max-height: min(26vh, 230px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .msg {
+  flex: 0 0 auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   max-width: 84%;
   padding: 10px 16px;
   border-radius: 18px;
@@ -1070,18 +1075,12 @@ body.keys .key {
   border-color: var(--a);
   font-weight: 500;
 }
-.msg:nth-last-child(n + 3) {
-  opacity: 0.35;
-}
-.msg:nth-last-child(n + 4) {
-  display: none;
-}
 .sug {
   display: flex;
   gap: 7px;
   margin-bottom: 10px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 2px;
 }
 .sug .chip {
   flex: none;
