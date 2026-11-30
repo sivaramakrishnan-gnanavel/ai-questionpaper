@@ -1,0 +1,8 @@
+services:
+  questionpaper:
+    build: .
+    ports:
+      - "8012:8012"
+    env_file:
+      - path: ./backend/.env
+        required: false
