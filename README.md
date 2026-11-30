@@ -11,7 +11,7 @@ Teachers often start with a department discussion, a syllabus, or handwritten qu
 3. Compare the sample sets and open **Answer key** to inspect the marking scheme.
 4. Edit a question directly, then select **Download .docx** to export the paper.
 
-[Watch the walkthrough](docs/AI-QuestionPaper-Hackathon-Walkthrough.mp4) · [Read the submission](docs/AI-QuestionPaper-Hackathon.pdf) · [View the slide deck](docs/AI-QuestionPaper-Hackathon-Revised.pptx)
+[Watch the walkthrough](docs/AI-QuestionPaper-Hackathon-Walkthrough.mp4) · [Read the submission](docs/AI-QuestionPaper-Hackathon-Revised.pdf) · [View the slide deck](docs/AI-QuestionPaper-Hackathon-Revised.pptx)
 
 ## Build an exam from your own material
 
